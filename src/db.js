@@ -2,9 +2,10 @@ import pg from "pg";
 import { BufferJSON } from "@whiskeysockets/baileys";
 const { Pool } = pg;
 let pool;
-export function getPool(){ if(!pool){ if(!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required"); pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.DATABASE_URL.includes("localhost")?false:{rejectUnauthorized:false},max:10,idleTimeoutMillis:30000}); } return pool; }
+export function getPool(){ if(!pool){ if(!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required"); pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.DATABASE_URL.includes("localhost")?false:{rejectUnauthorized:false},options:"-c search_path=wa_autoreply,public",max:10,idleTimeoutMillis:30000}); } return pool; }
 export async function migrate(){
  const p=getPool();
+ await p.query("create schema if not exists wa_autoreply");
  await p.query(`
  CREATE TABLE IF NOT EXISTS whatsapp_accounts(id text primary key, name text not null, phone text, status text not null default 'disconnected', qr text, pairing_code text, last_seen timestamptz, created_at timestamptz not null default now(), updated_at timestamptz not null default now());
  CREATE TABLE IF NOT EXISTS wa_auth_creds(account_id text primary key references whatsapp_accounts(id) on delete cascade, data jsonb not null, updated_at timestamptz default now());
