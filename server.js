@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import {migrate,stats,listAccounts,getAccount,createAccount,deleteAccount,getMessages,getConversations,getLogs,getAISettings,putAISettings,log} from "./src/db.js";
 import {connectAccount,disconnectAccount,reconnectAccount,accountStatus,restoreAll} from "./src/whatsapp.js";
 const app=express();app.disable("x-powered-by");app.use(express.json({limit:"1mb"}));
-app.get("/health",(_req,res)=>res.json({ok:true,service:"whatsapp-ai-autoreply",time:new Date().toISOString()}));
+app.get("/health",(_req,res)=>res.json({ok:true,service:"whatsapp-ai-autoreply",databaseConfigured:Boolean(process.env.DATABASE_URL),time:new Date().toISOString()}));
 function auth(req,res,next){const expected=process.env.API_SECRET||"";const got=req.get("x-api-secret")||"";if(!expected){return res.status(503).json({error:"API_SECRET is not configured"});}const a=Buffer.from(expected),b=Buffer.from(got);if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return res.status(401).json({error:"Unauthorized"});next();}
 app.use(auth);
 app.use((req,res,next)=>{req.setTimeout(30000);next();});
@@ -24,7 +24,7 @@ app.put("/accounts/:id/ai-settings",async(req,res)=>{try{if(!await getAccount(re
 app.post("/cleanup",async(_req,res)=>{try{res.json({ok:true,stats:await stats()});}catch(e){res.status(500).json({error:e.message});}});
 app.use((err,_req,res,_next)=>{console.error(err);res.status(500).json({error:"Internal server error"});});
 const port=Number(process.env.PORT||10000);
-await migrate();
-const server=app.listen(port,"0.0.0.0",async()=>{console.log("WhatsApp AI backend listening on",port);try{await restoreAll();}catch(e){console.error("Session restore failed:",e.message);}});
+if(process.env.DATABASE_URL){await migrate();}else{console.warn("DATABASE_URL is not set; API is in setup-only mode.");}
+const server=app.listen(port,"0.0.0.0",async()=>{console.log("WhatsApp AI backend listening on",port);if(process.env.DATABASE_URL){try{await restoreAll();}catch(e){console.error("Session restore failed:",e.message);}}});
 process.on("SIGTERM",()=>server.close(()=>process.exit(0)));
 process.on("SIGINT",()=>server.close(()=>process.exit(0)));
